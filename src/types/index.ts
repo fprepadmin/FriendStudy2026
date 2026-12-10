@@ -101,6 +101,13 @@ export interface FriendAttempt {
   completedAt: string;
 }
 
+export interface PersonalTrack {
+  id: string;
+  title: string;
+  url: string;
+  kind: "youtube" | "audio" | "builtin_lofi" | "builtin_rain";
+}
+
 export interface FriendUser {
   uid: string;
   displayName: string;
@@ -112,6 +119,7 @@ export interface FriendUser {
   currentSubject?: string;
   bio?: string;
   totalStudyMinutes: number;
+  cassetteTracks?: PersonalTrack[];
   lastSeenAt: string;
   createdAt: string;
   updatedAt: string;
@@ -134,6 +142,14 @@ export interface RoomMemberInfo {
   joinedAt: string;
 }
 
+export interface RoomTodoItem {
+  id: string;
+  text: string;
+  done: boolean;
+  createdBy: string;
+  createdByName: string;
+}
+
 export interface StudyRoom {
   id: string;
   name: string;
@@ -142,6 +158,7 @@ export interface StudyRoom {
   roomCode: string;
   pomodoroMinutes: number;
   tableCount?: number;
+  todos?: RoomTodoItem[];
   createdBy: string;
   createdByName: string;
   activeMembers: Record<string, RoomMemberInfo>;

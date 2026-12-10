@@ -14,25 +14,27 @@ import {
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
+import type { PersonalTrack } from "@/types";
 
-export interface PersonalTrack {
-  id: string;
-  title: string;
-  url: string;
-  kind: "youtube" | "audio";
-}
+export type { PersonalTrack };
 
 const DEFAULT_TRACKS: PersonalTrack[] = [
   {
-    id: "lofi_1",
-    title: "Lofi Hip Hop Radio — Beats to Study/Relax",
-    url: "https://www.youtube.com/watch?v=jfKfPfyJRdk",
-    kind: "youtube",
+    id: "builtin_lofi",
+    title: "🎹 Nhạc Lofi êm dịu (Phát trực tiếp)",
+    url: "builtin://lofi",
+    kind: "builtin_lofi",
   },
   {
-    id: "lofi_2",
-    title: "Rainy Day Study — Piano & Rain Ambience",
-    url: "https://www.youtube.com/watch?v=mPZkdNFkNps",
+    id: "builtin_rain",
+    title: "🌧️ Tiếng mưa nhẹ tập trung (Phát trực tiếp)",
+    url: "builtin://rain",
+    kind: "builtin_rain",
+  },
+  {
+    id: "yt_lofi",
+    title: "Lofi Hip Hop Radio — Beats to Study",
+    url: "https://www.youtube.com/watch?v=jfKfPfyJRdk",
     kind: "youtube",
   },
 ];
@@ -68,70 +70,91 @@ export function CassetteDeckGraphic({
     <button
       type="button"
       onClick={onClick}
-      title="Nhấn để mở máy cát-xét cá nhân của bạn"
-      className="group inline-flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-rose-100 via-amber-50 to-indigo-100 border-2 border-rose-300/80 hover:border-indigo-400 shadow-sm hover:shadow-md transition cursor-pointer"
+      title={
+        playing && trackTitle
+          ? `Đang phát: ${trackTitle} — Nhấn để mở cát-xét`
+          : "Nhấn để bật nhạc trên máy cát-xét của bạn"
+      }
+      className="group relative flex flex-col items-center cursor-pointer transition-transform hover:scale-[1.03]"
     >
-      {/* Mini Retro Cassette SVG */}
+      {/* Realistic Retro Boombox / Cassette Deck sitting FLUSH on shelf */}
       <svg
-        width="44"
-        height="30"
-        viewBox="0 0 64 44"
+        width="114"
+        height="64"
+        viewBox="0 0 136 76"
         fill="none"
-        className="shrink-0 drop-shadow-xs"
+        className="drop-shadow-[0_4px_6px_rgba(15,23,42,0.22)]"
         aria-hidden="true"
       >
-        <rect
-          x="2"
-          y="2"
-          width="60"
-          height="40"
-          rx="7"
-          fill="#334155"
-          stroke="#1e293b"
-          strokeWidth="2"
-        />
-        <rect x="7" y="7" width="50" height="22" rx="4" fill="#fef3c7" />
-        <rect x="14" y="13" width="36" height="10" rx="5" fill="#1e293b" />
-        {/* Left & Right Tape Reels */}
+        {/* Antenna */}
+        <line x1="112" y1="14" x2="128" y2="2" stroke="#64748b" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="128" cy="2" r="2" fill="#94a3b8" />
+
+        {/* Carry Handle */}
+        <path d="M38 14 L38 7 Q38 4 42 4 L94 4 Q98 4 98 7 L98 14" stroke="#475569" strokeWidth="3.5" fill="none" />
+
+        {/* Main Boombox Body */}
+        <rect x="8" y="14" width="120" height="58" rx="9" fill="#334155" stroke="#1e293b" strokeWidth="2.5" />
+        <rect x="12" y="18" width="112" height="50" rx="6" fill="#475569" />
+
+        {/* Left Speaker Grille */}
+        <circle cx="28" cy="44" r="13" fill="#1e293b" stroke="#64748b" strokeWidth="1.5" />
+        <circle cx="28" cy="44" r="8" fill="#0f172a" />
+        <circle cx="28" cy="44" r="2.5" fill="#475569" />
+
+        {/* Right Speaker Grille */}
+        <circle cx="108" cy="44" r="13" fill="#1e293b" stroke="#64748b" strokeWidth="1.5" />
+        <circle cx="108" cy="44" r="8" fill="#0f172a" />
+        <circle cx="108" cy="44" r="2.5" fill="#475569" />
+
+        {/* Center Cassette Compartment */}
+        <rect x="45" y="23" width="46" height="32" rx="4" fill="#fef3c7" stroke="#1e293b" strokeWidth="2" />
+        <rect x="49" y="30" width="38" height="14" rx="4" fill="#1e293b" />
+
+        {/* Left Spinning Toothed Reel */}
         <g
           style={{
-            transformOrigin: "21px 18px",
-            animation: playing ? "spin 2.2s linear infinite" : "none",
+            transformBox: "fill-box",
+            transformOrigin: "center",
+            animation: playing ? "spin 1.8s linear infinite" : "none",
           }}
         >
-          <circle cx="21" cy="18" r="4.5" fill="#ffffff" />
-          <circle cx="21" cy="18" r="1.5" fill="#334155" />
+          <circle cx="58" cy="37" r="5.2" fill="#ffffff" />
+          <line x1="58" y1="32.5" x2="58" y2="41.5" stroke="#334155" strokeWidth="1.4" />
+          <line x1="53.5" y1="37" x2="62.5" y2="37" stroke="#334155" strokeWidth="1.4" />
+          <circle cx="58" cy="37" r="1.8" fill="#0f172a" />
         </g>
+
+        {/* Right Spinning Toothed Reel */}
         <g
           style={{
-            transformOrigin: "43px 18px",
-            animation: playing ? "spin 2.2s linear infinite" : "none",
+            transformBox: "fill-box",
+            transformOrigin: "center",
+            animation: playing ? "spin 1.8s linear infinite" : "none",
           }}
         >
-          <circle cx="43" cy="18" r="4.5" fill="#ffffff" />
-          <circle cx="43" cy="18" r="1.5" fill="#334155" />
+          <circle cx="78" cy="37" r="5.2" fill="#ffffff" />
+          <line x1="78" y1="32.5" x2="78" y2="41.5" stroke="#334155" strokeWidth="1.4" />
+          <line x1="73.5" y1="37" x2="82.5" y2="37" stroke="#334155" strokeWidth="1.4" />
+          <circle cx="78" cy="37" r="1.8" fill="#0f172a" />
         </g>
-        {/* Bottom trapezoid */}
-        <path d="M16 42 L20 33 L44 33 L48 42 Z" fill="#475569" />
+
+        {/* Status LED & Deck Buttons */}
+        <circle cx="50" cy="61" r="2.2" fill={playing ? "#22c55e" : "#f59e0b"} />
+        <rect x="56" y="59" width="7" height="4" rx="1" fill="#e2e8f0" />
+        <rect x="65" y="59" width="7" height="4" rx="1" fill="#e2e8f0" />
+        <rect x="74" y="59" width="7" height="4" rx="1" fill="#f43f5e" />
       </svg>
 
-      <div className="text-left max-w-[140px]">
-        <div className="text-[11px] font-extrabold text-slate-900 flex items-center gap-1">
-          <span>Cát-xét của bạn</span>
-          {playing && (
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          )}
-        </div>
-        <div className="text-[10px] font-bold text-rose-700 truncate">
-          {playing && trackTitle ? `♪ ${trackTitle}` : "Nhấn để bật nhạc riêng"}
-        </div>
-      </div>
+      {/* No pill underneath so boombox sits directly on the wooden shelf! */}
     </button>
   );
 }
 
 export function PersonalCassetteModal({
   userId,
+  savedTracks,
+  onSaveTracks,
   open,
   onClose,
   playing,
@@ -140,6 +163,8 @@ export function PersonalCassetteModal({
   setCurrentTrack,
 }: {
   userId?: string;
+  savedTracks?: PersonalTrack[];
+  onSaveTracks?: (tracks: PersonalTrack[]) => Promise<void>;
   open: boolean;
   onClose: () => void;
   playing: boolean;
@@ -147,16 +172,37 @@ export function PersonalCassetteModal({
   currentTrack: PersonalTrack | null;
   setCurrentTrack: (t: PersonalTrack | null) => void;
 }) {
-  const storageKey = `friendstudy_cassette_${userId || "guest"}`;
+  const storageKey = `friendstudy_cassette_v2_${userId || "guest"}`;
   const [tracks, setTracks] = useState<PersonalTrack[]>(DEFAULT_TRACKS);
   const [newTitle, setNewTitle] = useState("");
   const [newUrl, setNewUrl] = useState("");
-  const [volume, setVolume] = useState(0.6);
+  const [volume, setVolume] = useState(0.55);
   const [mounted, setMounted] = useState(false);
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const stopSynthRef = useRef<(() => void) | null>(null);
+
+  function sendYtCommand(func: string, args: unknown[] = []) {
+    try {
+      ytIframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func, args }),
+        "*"
+      );
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     setMounted(true);
+    if (savedTracks && savedTracks.length > 0) {
+      setTracks(savedTracks);
+      if (!currentTrack) setCurrentTrack(savedTracks[0]);
+      return;
+    }
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
@@ -171,7 +217,7 @@ export function PersonalCassetteModal({
       // ignore
     }
     if (!currentTrack) setCurrentTrack(DEFAULT_TRACKS[0]);
-  }, [storageKey]);
+  }, [storageKey, savedTracks]);
 
   function saveTracks(next: PersonalTrack[]) {
     setTracks(next);
@@ -180,17 +226,192 @@ export function PersonalCassetteModal({
     } catch {
       // ignore
     }
+    if (onSaveTracks) {
+      void onSaveTracks(next);
+    }
   }
 
-  useEffect(() => {
-    if (!audioRef.current) return;
-    audioRef.current.volume = volume;
-    if (playing && currentTrack?.kind === "audio") {
-      audioRef.current.play().catch(() => {});
-    } else {
-      audioRef.current.pause();
+  // Stop any built-in Web Audio synth
+  function stopBuiltinSynth() {
+    if (stopSynthRef.current) {
+      stopSynthRef.current();
+      stopSynthRef.current = null;
     }
-  }, [playing, currentTrack, volume]);
+  }
+
+  // Start built-in Web Audio Lofi Chord Pad or Soft Rain
+  function startBuiltinSynth(kind: "builtin_lofi" | "builtin_rain") {
+    stopBuiltinSynth();
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!ctxRef.current) {
+      ctxRef.current = new AudioCtx();
+    }
+    const ctx = ctxRef.current;
+    if (ctx.state === "suspended") {
+      void ctx.resume();
+    }
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = volume;
+    masterGain.connect(ctx.destination);
+    gainRef.current = masterGain;
+
+    if (kind === "builtin_rain") {
+      // Soft filtered pink/white noise rain ambience
+      const bufferSize = ctx.sampleRate * 2;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + white * 0.099046;
+        b1 = 0.963 * b1 + white * 0.2965164;
+        b2 = 0.57 * b2 + white * 1.0526913;
+        data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.08;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 1100;
+
+      noise.connect(filter);
+      filter.connect(masterGain);
+      noise.start();
+
+      stopSynthRef.current = () => {
+        try {
+          noise.stop();
+          noise.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      return;
+    }
+
+    // Gentle warm Lofi chord progression (Cmaj7 -> Am7 -> Fmaj7 -> G6)
+    const chords = [
+      [261.63, 329.63, 392.0, 493.88],
+      [220.0, 261.63, 329.63, 392.0],
+      [174.61, 220.0, 261.63, 329.63],
+      [196.0, 246.94, 293.66, 329.63],
+    ];
+    let chordIdx = 0;
+    let activeOscs: OscillatorNode[] = [];
+
+    const playChord = () => {
+      activeOscs.forEach((o) => {
+        try {
+          o.stop();
+          o.disconnect();
+        } catch {
+          // ignore
+        }
+      });
+      activeOscs = [];
+
+      const freqs = chords[chordIdx % chords.length];
+      chordIdx += 1;
+
+      const chordGain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 650;
+
+      const now = ctx.currentTime;
+      chordGain.gain.setValueAtTime(0.001, now);
+      chordGain.gain.linearRampToValueAtTime(0.14, now + 0.6);
+      chordGain.gain.exponentialRampToValueAtTime(0.02, now + 3.4);
+
+      chordGain.connect(filter);
+      filter.connect(masterGain);
+
+      freqs.forEach((f) => {
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.value = f;
+        osc.connect(chordGain);
+        osc.start(now);
+        osc.stop(now + 3.5);
+        activeOscs.push(osc);
+      });
+    };
+
+    playChord();
+    const timer = setInterval(playChord, 3500);
+
+    stopSynthRef.current = () => {
+      clearInterval(timer);
+      activeOscs.forEach((o) => {
+        try {
+          o.stop();
+          o.disconnect();
+        } catch {
+          // ignore
+        }
+      });
+      activeOscs = [];
+    };
+  }
+
+  // Sync audio & built-in synth with playing/currentTrack
+  useEffect(() => {
+    if (gainRef.current) {
+      gainRef.current.gain.value = volume;
+    }
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
+
+    if (!playing || !currentTrack) {
+      stopBuiltinSynth();
+      if (audioRef.current) audioRef.current.pause();
+      sendYtCommand("pauseVideo");
+      return;
+    }
+
+    if (
+      currentTrack.kind === "builtin_lofi" ||
+      currentTrack.kind === "builtin_rain"
+    ) {
+      if (audioRef.current) audioRef.current.pause();
+      sendYtCommand("pauseVideo");
+      startBuiltinSynth(currentTrack.kind);
+    } else if (currentTrack.kind === "audio") {
+      stopBuiltinSynth();
+      sendYtCommand("pauseVideo");
+      audioRef.current?.play().catch(() => {});
+    } else {
+      stopBuiltinSynth();
+      if (audioRef.current) audioRef.current.pause();
+      sendYtCommand("playVideo");
+      sendYtCommand("setVolume", [Math.round(volume * 100)]);
+    }
+
+    return () => {
+      // cleanup only on unmount handled below
+    };
+  }, [playing, currentTrack]);
+
+  useEffect(() => {
+    if (gainRef.current) gainRef.current.gain.value = volume;
+    if (audioRef.current) audioRef.current.volume = volume;
+    sendYtCommand("setVolume", [Math.round(volume * 100)]);
+  }, [volume]);
+
+  useEffect(() => {
+    return () => stopBuiltinSynth();
+  }, []);
 
   function handleAddTrack(e: React.FormEvent) {
     e.preventDefault();
@@ -222,23 +443,37 @@ export function PersonalCassetteModal({
   }
 
   const ytId =
-    playing && currentTrack?.kind === "youtube"
+    currentTrack?.kind === "youtube"
       ? extractYoutubeId(currentTrack.url)
       : null;
 
   return (
     <>
-      {/* Hidden persistent audio / YouTube player even when modal is closed */}
       {currentTrack?.kind === "audio" && (
         <audio ref={audioRef} src={currentTrack.url} loop />
       )}
-      {ytId && (
-        <iframe
-          className="fixed bottom-0 right-0 w-1 h-1 opacity-0 pointer-events-none"
-          src={`https://www.youtube.com/embed/${ytId}?autoplay=1&loop=1&playlist=${ytId}`}
-          allow="autoplay; encrypted-media"
-          title="Cassette YouTube Audio"
-        />
+
+      {/* ONE single persistent YouTube iframe so opening/closing/pausing NEVER reloads or resets playback */}
+      {ytId && mounted && (
+        <div
+          className="fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none"
+          aria-hidden="true"
+        >
+          <iframe
+            key={ytId}
+            ref={ytIframeRef}
+            className="w-full h-full"
+            src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1`}
+            allow="autoplay; encrypted-media"
+            title="Cassette YouTube Audio"
+            onLoad={() => {
+              if (playing) {
+                sendYtCommand("playVideo");
+                sendYtCommand("setVolume", [Math.round(volume * 100)]);
+              }
+            }}
+          />
+        </div>
       )}
 
       {open &&
@@ -263,7 +498,7 @@ export function PersonalCassetteModal({
                       Máy Cát-xét cá nhân của bạn
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Danh sách nhạc riêng — chỉ phát trên máy của bạn
+                      Nhạc riêng chỉ phát trên thiết bị của bạn
                     </p>
                   </div>
                 </div>
@@ -278,7 +513,7 @@ export function PersonalCassetteModal({
 
               <div className="p-5 space-y-4">
                 {/* Retro Cassette Visual Deck */}
-                <div className="rounded-3xl bg-slate-800 p-5 text-white space-y-4 shadow-inner">
+                <div className="rounded-3xl bg-slate-800 p-4 text-white space-y-3 shadow-inner">
                   <div className="rounded-2xl bg-amber-100 text-slate-900 p-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Disc3
@@ -296,11 +531,15 @@ export function PersonalCassetteModal({
                       </div>
                     </div>
                     <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-slate-900 text-amber-200 shrink-0">
-                      {currentTrack?.kind === "youtube" ? "YouTube" : "Audio"}
+                      {currentTrack?.kind === "youtube"
+                        ? "YouTube"
+                        : currentTrack?.kind === "audio"
+                        ? "MP3"
+                        : "Tích hợp"}
                     </span>
                   </div>
 
-                  {/* Controls */}
+                  {/* Controls (Volume works for all tracks including YouTube!) */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <button
@@ -330,20 +569,18 @@ export function PersonalCassetteModal({
                       </button>
                     </div>
 
-                    {currentTrack?.kind === "audio" && (
-                      <div className="flex items-center gap-2 text-slate-300">
-                        <Volume2 className="w-4 h-4" />
-                        <input
-                          type="range"
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          value={volume}
-                          onChange={(e) => setVolume(Number(e.target.value))}
-                          className="w-20 accent-rose-400"
-                        />
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2 text-slate-300">
+                      <Volume2 className="w-4 h-4" />
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={volume}
+                        onChange={(e) => setVolume(Number(e.target.value))}
+                        className="w-24 accent-rose-400"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -381,7 +618,7 @@ export function PersonalCassetteModal({
                 </form>
 
                 {/* Playlist */}
-                <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                   {tracks.map((t) => {
                     const active = currentTrack?.id === t.id;
                     return (
@@ -403,7 +640,9 @@ export function PersonalCassetteModal({
                             {t.title}
                           </div>
                           <div className="text-[10px] text-slate-400 truncate">
-                            {t.url}
+                            {t.kind === "builtin_lofi" || t.kind === "builtin_rain"
+                              ? "Âm thanh tích hợp sẵn (không cần mạng)"
+                              : t.url}
                           </div>
                         </div>
                         <button

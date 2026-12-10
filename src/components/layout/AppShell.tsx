@@ -342,10 +342,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div
-          className={`mx-auto p-4 sm:p-6 ${
+          className={`mx-auto p-3 sm:p-4 ${
             sidebarCollapsed
-              ? "w-full max-w-none lg:px-8 lg:pt-14"
-              : "max-w-7xl lg:p-8"
+              ? "w-full max-w-none lg:px-6 lg:pt-11 lg:pb-3"
+              : "max-w-7xl lg:p-6"
           }`}
         >
           {children}

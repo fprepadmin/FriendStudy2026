@@ -54,8 +54,12 @@ export default function RoomsPage() {
     assignExamInRoom,
     leaveRoom,
     updateMyStudyStatus,
+    saveCassetteTracks,
     recordStudySession,
     sendRoomMessage,
+    addRoomTodo,
+    toggleRoomTodo,
+    deleteRoomTodo,
     deleteRoom,
     saveExam,
     createLink,
@@ -100,6 +104,7 @@ export default function RoomsPage() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const startedAtRef = useRef<number | null>(null);
   const savedMinutesRef = useRef<number>(0);
+  const lastActiveTickRef = useRef<number>(Date.now());
 
   const currentRoom: StudyRoom | undefined = useMemo(
     () =>
@@ -130,7 +135,7 @@ export default function RoomsPage() {
     return () => unsub();
   }, [currentRoom]);
 
-  // Restore or initialize wall-clock timer when entering a room
+  // Initialize a fresh study session when entering a room
   useEffect(() => {
     if (!currentRoom) {
       startedAtRef.current = null;
@@ -139,60 +144,55 @@ export default function RoomsPage() {
       return;
     }
     const key = `friendstudy_room_timer_${currentRoom.id}`;
+    const now = Date.now();
+    lastActiveTickRef.current = now;
     try {
       const saved = sessionStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved) as {
           startedAt: number;
           savedMins: number;
+          lastTickAt?: number;
         };
-        startedAtRef.current = parsed.startedAt;
-        savedMinutesRef.current = parsed.savedMins || 0;
-        setElapsedSeconds(
-          Math.max(0, Math.floor((Date.now() - parsed.startedAt) / 1000))
-        );
-      } else {
-        const now = Date.now();
-        startedAtRef.current = now;
-        savedMinutesRef.current = 0;
-        sessionStorage.setItem(
-          key,
-          JSON.stringify({ startedAt: now, savedMins: 0 })
-        );
-        setElapsedSeconds(0);
+        // If inactive/offline > 5 minutes, treat previous session as ended and start a fresh ca học
+        const gapMs = now - (parsed.lastTickAt || parsed.startedAt);
+        if (gapMs <= 5 * 60 * 1000) {
+          startedAtRef.current = parsed.startedAt;
+          savedMinutesRef.current = parsed.savedMins || 0;
+          setElapsedSeconds(
+            Math.max(0, Math.floor((now - parsed.startedAt) / 1000))
+          );
+          setTimerRunning(true);
+          return;
+        }
       }
+      startedAtRef.current = now;
+      savedMinutesRef.current = 0;
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ startedAt: now, savedMins: 0, lastTickAt: now })
+      );
+      setElapsedSeconds(0);
     } catch {
-      startedAtRef.current = Date.now();
+      startedAtRef.current = now;
     }
     setTimerRunning(true);
   }, [currentRoom?.id]);
 
-  // Tick using wall-clock difference + auto-save every 5 minutes
+  // Tick active session; if device slept/went offline > 5 mins, close old session & start new ca học
   useEffect(() => {
     if (!timerRunning || !currentRoom) return;
     const id = setInterval(() => {
-      if (startedAtRef.current) {
-        const secs = Math.max(
-          0,
-          Math.floor((Date.now() - startedAtRef.current) / 1000)
-        );
-        setElapsedSeconds(secs);
+      const now = Date.now();
+      const gapSinceLastTick = now - lastActiveTickRef.current;
 
-        const totalMins = Math.floor(secs / 60);
-        const unsaved = totalMins - savedMinutesRef.current;
-        if (unsaved >= 5) {
-          savedMinutesRef.current += unsaved;
-          try {
-            sessionStorage.setItem(
-              `friendstudy_room_timer_${currentRoom.id}`,
-              JSON.stringify({
-                startedAt: startedAtRef.current,
-                savedMins: savedMinutesRef.current,
-              })
-            );
-          } catch {
-            // ignore
-          }
+      // Device slept or went offline for > 5 minutes -> end old session, start fresh ca học
+      if (gapSinceLastTick > 5 * 60 * 1000 && startedAtRef.current) {
+        const activeMins = Math.floor(
+          (lastActiveTickRef.current - startedAtRef.current) / 60000
+        );
+        const unsaved = activeMins - savedMinutesRef.current;
+        if (unsaved >= 1) {
           void recordStudySession({
             roomId: currentRoom.id,
             roomName: currentRoom.name,
@@ -200,15 +200,61 @@ export default function RoomsPage() {
             minutes: unsaved,
           });
         }
+        startedAtRef.current = now;
+        savedMinutesRef.current = 0;
+        lastActiveTickRef.current = now;
+        setElapsedSeconds(0);
+        try {
+          sessionStorage.setItem(
+            `friendstudy_room_timer_${currentRoom.id}`,
+            JSON.stringify({ startedAt: now, savedMins: 0, lastTickAt: now })
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      lastActiveTickRef.current = now;
+      if (startedAtRef.current) {
+        const secs = Math.max(
+          0,
+          Math.floor((now - startedAtRef.current) / 1000)
+        );
+        setElapsedSeconds(secs);
+
+        const totalMins = Math.floor(secs / 60);
+        const unsaved = totalMins - savedMinutesRef.current;
+        if (unsaved >= 5) {
+          savedMinutesRef.current += unsaved;
+          void recordStudySession({
+            roomId: currentRoom.id,
+            roomName: currentRoom.name,
+            subject: currentRoom.subject,
+            minutes: unsaved,
+          });
+        }
+        try {
+          sessionStorage.setItem(
+            `friendstudy_room_timer_${currentRoom.id}`,
+            JSON.stringify({
+              startedAt: startedAtRef.current,
+              savedMins: savedMinutesRef.current,
+              lastTickAt: now,
+            })
+          );
+        } catch {
+          // ignore
+        }
       }
     }, 1000);
     return () => clearInterval(id);
   }, [timerRunning, currentRoom, recordStudySession]);
 
-  // Auto-record remaining study minutes on tab close / offline
+  // Auto-end ca học & clear timer on offline / tab close
   useEffect(() => {
     if (!currentRoom) return;
-    const flushRemaining = () => {
+    const endSessionOnOffline = () => {
       if (!startedAtRef.current) return;
       const totalMins = Math.floor(
         (Date.now() - startedAtRef.current) / 60000
@@ -223,12 +269,18 @@ export default function RoomsPage() {
           minutes: unsaved,
         });
       }
+      // Clear timer so returning from offline starts a brand new ca học
+      try {
+        sessionStorage.removeItem(`friendstudy_room_timer_${currentRoom.id}`);
+      } catch {
+        // ignore
+      }
     };
-    window.addEventListener("beforeunload", flushRemaining);
-    window.addEventListener("pagehide", flushRemaining);
+    window.addEventListener("beforeunload", endSessionOnOffline);
+    window.addEventListener("pagehide", endSessionOnOffline);
     return () => {
-      window.removeEventListener("beforeunload", flushRemaining);
-      window.removeEventListener("pagehide", flushRemaining);
+      window.removeEventListener("beforeunload", endSessionOnOffline);
+      window.removeEventListener("pagehide", endSessionOnOffline);
     };
   }, [currentRoom, recordStudySession]);
 
@@ -335,9 +387,9 @@ export default function RoomsPage() {
   if (currentRoom) {
     const membersList = Object.values(currentRoom.activeMembers || {});
     return (
-      <div className="space-y-4 stagger-children">
+      <div className="space-y-2.5 stagger-children">
         {/* Compact Top Studio Control Bar */}
-        <header className="rounded-3xl glass border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <header className="rounded-2xl glass border px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -449,6 +501,14 @@ export default function RoomsPage() {
               exams={exams}
               onSelectSeat={(seatIdx) => void selectSeat(currentRoom.id, seatIdx)}
               onChangeTableCount={(n) => void updateRoomTableCount(currentRoom.id, n)}
+              savedCassetteTracks={myProfile?.cassetteTracks}
+              onSaveCassetteTracks={saveCassetteTracks}
+              todos={currentRoom.todos || []}
+              myTotalMinutes={myProfile?.totalStudyMinutes || 0}
+              roomTotalMinutes={currentRoom.totalMinutes || 0}
+              onAddTodo={(txt) => addRoomTodo(currentRoom.id, txt)}
+              onToggleTodo={(id) => toggleRoomTodo(currentRoom.id, id)}
+              onDeleteTodo={(id) => deleteRoomTodo(currentRoom.id, id)}
               onQuickImportExam={async (rawJson) => {
                 const data = JSON.parse(rawJson);
                 if (!data.title || !Array.isArray(data.questions) || data.questions.length === 0) {
@@ -505,7 +565,7 @@ export default function RoomsPage() {
           </div>
 
           {/* Right Docked Panel */}
-          <aside className="xl:col-span-3 rounded-3xl glass border p-3.5 flex flex-col h-[540px]">
+          <aside className="xl:col-span-3 rounded-3xl glass border p-3.5 flex flex-col h-[calc(100vh-148px)] min-h-[440px] max-h-[580px]">
             {/* Dock Tabs */}
             <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-100 border border-slate-200/70 mb-3">
               <button

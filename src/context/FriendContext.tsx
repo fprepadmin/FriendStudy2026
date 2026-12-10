@@ -37,7 +37,9 @@ import {
   FriendExam,
   FriendUser,
   LinkCategory,
+  PersonalTrack,
   RoomMemberInfo,
+  RoomTodoItem,
   SharedLink,
   SharedSchedule,
   StudyRoom,
@@ -89,6 +91,7 @@ interface FriendContextValue {
     subject?: string,
     roomId?: string | null
   ) => Promise<void>;
+  saveCassetteTracks: (tracks: PersonalTrack[]) => Promise<void>;
   recordStudySession: (input: {
     roomId: string;
     roomName: string;
@@ -101,6 +104,9 @@ interface FriendContextValue {
     text: string,
     kind?: "chat" | "cheer" | "milestone"
   ) => Promise<void>;
+  addRoomTodo: (roomId: string, text: string) => Promise<void>;
+  toggleRoomTodo: (roomId: string, todoId: string) => Promise<void>;
+  deleteRoomTodo: (roomId: string, todoId: string) => Promise<void>;
   deleteRoom: (roomId: string) => Promise<void>;
 
   // Schedules
@@ -428,6 +434,17 @@ export function FriendProvider({ children }: { children: React.ReactNode }) {
     [user, myProfile]
   );
 
+  const saveCassetteTracks = useCallback(
+    async (tracks: PersonalTrack[]) => {
+      if (!user || !db) return;
+      await updateDoc(doc(db, "friendUsers", user.uid), {
+        cassetteTracks: tracks,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [user]
+  );
+
   const createRoom = useCallback(
     async (input: {
       name: string;
@@ -629,6 +646,56 @@ export function FriendProvider({ children }: { children: React.ReactNode }) {
     if (!db) return;
     await deleteDoc(doc(db, "friendRooms", roomId));
   }, []);
+
+  const addRoomTodo = useCallback(
+    async (roomId: string, text: string) => {
+      if (!user || !db || !text.trim()) return;
+      const room = rooms.find((r) => r.id === roomId);
+      const current = room?.todos || [];
+      const item: RoomTodoItem = {
+        id: `todo_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        text: text.trim().slice(0, 140),
+        done: false,
+        createdBy: user.uid,
+        createdByName: user.displayName || "Bạn học",
+      };
+      await updateDoc(doc(db, "friendRooms", roomId), {
+        todos: [item, ...current],
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [user, rooms]
+  );
+
+  const toggleRoomTodo = useCallback(
+    async (roomId: string, todoId: string) => {
+      if (!db) return;
+      const room = rooms.find((r) => r.id === roomId);
+      const current = room?.todos || [];
+      const next = current.map((t) =>
+        t.id === todoId ? { ...t, done: !t.done } : t
+      );
+      await updateDoc(doc(db, "friendRooms", roomId), {
+        todos: next,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [rooms]
+  );
+
+  const deleteRoomTodo = useCallback(
+    async (roomId: string, todoId: string) => {
+      if (!db) return;
+      const room = rooms.find((r) => r.id === roomId);
+      const current = room?.todos || [];
+      const next = current.filter((t) => t.id !== todoId);
+      await updateDoc(doc(db, "friendRooms", roomId), {
+        todos: next,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [rooms]
+  );
 
   const createSchedule = useCallback(
     async (input: {
@@ -842,8 +909,12 @@ export function FriendProvider({ children }: { children: React.ReactNode }) {
         assignExamInRoom,
         leaveRoom,
         updateMyStudyStatus,
+        saveCassetteTracks,
         recordStudySession,
         sendRoomMessage,
+        addRoomTodo,
+        toggleRoomTodo,
+        deleteRoomTodo,
         deleteRoom,
         createSchedule,
         toggleJoinSchedule,

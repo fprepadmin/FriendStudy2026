@@ -7,17 +7,23 @@ import { useRouter } from "next/navigation";
 import {
   BookOpen,
   BookOpenCheck,
+  CheckSquare,
+  Clock,
   Coffee,
   FileText,
   Lamp,
   Moon,
   Play,
+  Plus,
   Search,
   Sparkles,
+  Square,
   Sun,
+  Trash2,
   X,
 } from "lucide-react";
-import { FriendExam, RoomMemberInfo, RoomMessage } from "@/types";
+import { FriendExam, RoomMemberInfo, RoomMessage, RoomTodoItem } from "@/types";
+import { formatMinutesLabel } from "@/lib/scoring";
 import {
   CassetteDeckGraphic,
   PersonalCassetteModal,
@@ -325,6 +331,14 @@ export function VirtualStudyRoom({
   onAssignExam,
   onChangeTableCount,
   onQuickImportExam,
+  savedCassetteTracks,
+  onSaveCassetteTracks,
+  todos = [],
+  myTotalMinutes = 0,
+  roomTotalMinutes = 0,
+  onAddTodo,
+  onToggleTodo,
+  onDeleteTodo,
 }: {
   roomName: string;
   subject: string;
@@ -337,6 +351,14 @@ export function VirtualStudyRoom({
   onAssignExam?: (exam: FriendExam | null) => void;
   onChangeTableCount?: (count: number) => void;
   onQuickImportExam?: (jsonText: string) => Promise<FriendExam>;
+  savedCassetteTracks?: PersonalTrack[];
+  onSaveCassetteTracks?: (tracks: PersonalTrack[]) => Promise<void>;
+  todos?: RoomTodoItem[];
+  myTotalMinutes?: number;
+  roomTotalMinutes?: number;
+  onAddTodo?: (text: string) => Promise<void>;
+  onToggleTodo?: (todoId: string) => Promise<void>;
+  onDeleteTodo?: (todoId: string) => Promise<void>;
 }) {
   const router = useRouter();
   const [ambience, setAmbience] = useState<RoomAmbience>("auto");
@@ -347,6 +369,14 @@ export function VirtualStudyRoom({
   const [inlineJson, setInlineJson] = useState("");
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+
+  // Smart Wall Board (3 screens: time | hours | todos)
+  const [boardScreen, setBoardScreen] = useState<"todos" | "hours" | "time">("todos");
+  const [todoModalOpen, setTodoModalOpen] = useState(false);
+  const [todoDraft, setTodoDraft] = useState("");
+  const [clockText, setClockText] = useState(() =>
+    new Date().toLocaleTimeString("vi-VN", { hour12: false })
+  );
 
   // Real-time clock & live weather
   const [nowHour, setNowHour] = useState(() => new Date().getHours());
@@ -360,8 +390,10 @@ export function VirtualStudyRoom({
   useEffect(() => {
     setMounted(true);
     const clockTimer = setInterval(() => {
-      setNowHour(new Date().getHours());
-    }, 60_000);
+      const d = new Date();
+      setNowHour(d.getHours());
+      setClockText(d.toLocaleTimeString("vi-VN", { hour12: false }));
+    }, 1000);
 
     async function fetchWeather(lat: number, lon: number) {
       try {
@@ -672,15 +704,15 @@ export function VirtualStudyRoom({
 
   const gridColsClass =
     activeTableCount === 1
-      ? "grid-cols-1 max-w-md mx-auto"
+      ? "grid-cols-1 max-w-[380px] mx-auto"
       : activeTableCount === 2
-      ? "grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto"
+      ? "grid-cols-1 md:grid-cols-2 max-w-3xl mx-auto"
       : activeTableCount === 3
       ? "grid-cols-1 md:grid-cols-3"
       : "grid-cols-1 md:grid-cols-2";
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Top Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-extrabold text-slate-700">
@@ -776,25 +808,25 @@ export function VirtualStudyRoom({
 
       {/* Real Room Canvas */}
       <div
-        className={`relative w-full rounded-[32px] border-2 border-indigo-200/80 overflow-hidden shadow-lg bg-gradient-to-b ${palette.wall} select-none p-4 sm:p-6`}
+        className={`relative w-full rounded-[28px] border-2 border-indigo-200/80 overflow-hidden shadow-lg bg-gradient-to-b ${palette.wall} select-none p-3 sm:p-4`}
       >
         <svg
-          viewBox="0 0 1000 560"
+          viewBox="0 0 1000 590"
           preserveAspectRatio="xMidYMid slice"
           className="absolute inset-0 w-full h-full pointer-events-none"
           aria-hidden="true"
         >
-          {/* Wooden Floor */}
-          <rect x="0" y="185" width="1000" height="375" fill={palette.floor} />
+          {/* Wooden Floor lowered so the wall & window are much more visible */}
+          <rect x="0" y="230" width="1000" height="360" fill={palette.floor} />
           <line
             x1="0"
-            y1="185"
+            y1="230"
             x2="1000"
-            y2="185"
+            y2="230"
             stroke={ambience === "midnight" ? "#312e81" : "#dfd0bc"}
             strokeWidth="4"
           />
-          {[240, 310, 385, 465].map((y) => (
+          {[280, 345, 415, 495].map((y) => (
             <line
               key={y}
               x1="0"
@@ -813,9 +845,9 @@ export function VirtualStudyRoom({
           {/* Cozy Woven Rug */}
           <rect
             x="65"
-            y="220"
+            y="258"
             width="870"
-            height="305"
+            height="295"
             rx="48"
             fill={palette.rug}
             stroke={
@@ -827,7 +859,7 @@ export function VirtualStudyRoom({
           />
 
           {/* Center Window (Real-Time Moving Sky, Butterflies, Falling Leaves & Real Rain!) */}
-          <g transform="translate(365, 16)">
+          <g transform="translate(365, 22)">
             <defs>
               <clipPath id="roomWindowClip">
                 <rect x="4" y="4" width="262" height="127" rx="22" />
@@ -997,15 +1029,17 @@ export function VirtualStudyRoom({
             <path d="M270 0 Q254 65 264 135 L282 135 L282 0 Z" fill="#fbcfe8" opacity="0.65" />
           </g>
 
-          {/* Left Potted Plant */}
-          <g transform="translate(32, 82)">
+          {/* Left Potted Plant standing on the lower wooden floor (clear of wall shelf!) */}
+          <g transform="translate(18, 355)">
+            <ellipse cx="37" cy="118" rx="22" ry="5" fill="rgba(15,23,42,0.12)" />
             <rect x="18" y="82" width="38" height="34" rx="8" fill="#fb923c" />
             <ellipse cx="28" cy="66" rx="13" ry="19" fill="#10b981" />
             <ellipse cx="48" cy="70" rx="11" ry="15" fill="#059669" />
           </g>
 
-          {/* Right Potted Plant */}
-          <g transform="translate(860, 86)">
+          {/* Right Potted Plant standing on the wooden floor */}
+          <g transform="translate(902, 230)">
+            <ellipse cx="46" cy="114" rx="22" ry="5" fill="rgba(15,23,42,0.12)" />
             <rect x="26" y="76" width="40" height="36" rx="8" fill="#fb923c" />
             <ellipse cx="36" cy="58" rx="14" ry="20" fill="#10b981" />
             <ellipse cx="58" cy="64" rx="12" ry="16" fill="#059669" />
@@ -1031,56 +1065,200 @@ export function VirtualStudyRoom({
         </svg>
 
         {/* Upper Wall Row */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-12 sm:mb-16">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white shadow-sm">
-              <BookOpen className="w-4 h-4 text-indigo-600" />
-              <span className="text-xs font-extrabold text-slate-800">
-                {roomName}
-              </span>
-              <span className="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">
-                {subject}
-              </span>
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-2 mb-1">
+          <div className="flex flex-col gap-2 max-w-[330px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white shadow-sm">
+                <BookOpen className="w-4 h-4 text-indigo-600" />
+                <span className="text-xs font-extrabold text-slate-800">
+                  {roomName}
+                </span>
+                <span className="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">
+                  {subject}
+                </span>
+              </div>
+
+              {weather && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/85 backdrop-blur-md border border-white shadow-xs text-[11px] font-extrabold text-slate-700">
+                  <span>{weather.emoji}</span>
+                  <span>{weather.tempC}°C</span>
+                  <span className="text-slate-400">•</span>
+                  <span>{weather.label}</span>
+                </div>
+              )}
             </div>
 
-            {/* Live Weather & Time Pill */}
-            {weather && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/85 backdrop-blur-md border border-white shadow-xs text-[11px] font-extrabold text-slate-700">
-                <span>{weather.emoji}</span>
-                <span>{weather.tempC}°C</span>
-                <span className="text-slate-400">•</span>
-                <span>{weather.label}</span>
+            {/* Real 2-Tier Wooden Wall Shelf: Top = Boombox sitting flush on wood, Bottom = Exam Books */}
+            <div className="flex flex-col gap-2 w-[210px]">
+              {/* Tier 1: Wooden Shelf with Cassette Boombox sitting FLUSH on it */}
+              <div className="flex flex-col items-center">
+                <div className="-mb-1 z-10">
+                  <CassetteDeckGraphic
+                    playing={cassettePlaying}
+                    trackTitle={currentTrack?.title}
+                    onClick={() => setCassetteOpen(true)}
+                  />
+                </div>
+                <div className="w-full h-3 rounded-sm bg-gradient-to-b from-[#d99b66] to-[#9c6334] border-b-2 border-[#6e4429] shadow-md flex items-center justify-center">
+                  <span className="text-[8px] font-black text-amber-100/90 tracking-wide uppercase">
+                    {cassettePlaying && currentTrack ? `♪ ${currentTrack.title.slice(0, 22)}` : "Cát-xét cá nhân"}
+                  </span>
+                </div>
+                <div className="w-[82%] flex justify-between px-2">
+                  <div className="w-2.5 h-2.5 bg-[#7c4a2d] rounded-b-sm" />
+                  <div className="w-2.5 h-2.5 bg-[#7c4a2d] rounded-b-sm" />
+                </div>
               </div>
-            )}
+
+              {/* Tier 2: Wooden Shelf with Standing Exam Books */}
+              <button
+                type="button"
+                onClick={() => setShelfOpen(true)}
+                title="Nhấn để mở Kệ Đề Thi Chung"
+                className="group flex flex-col items-center cursor-pointer"
+              >
+                <div className="flex items-end justify-center gap-1 -mb-0.5 z-10 px-2">
+                  <div className="w-3.5 h-7 rounded-t-xs bg-indigo-500 border border-indigo-700/30 shadow-xs group-hover:-translate-y-1 transition" />
+                  <div className="w-3.5 h-9 rounded-t-xs bg-pink-500 border border-pink-700/30 shadow-xs group-hover:-translate-y-1.5 transition" />
+                  <div className="w-3.5 h-6 rounded-t-xs bg-emerald-500 border border-emerald-700/30 shadow-xs group-hover:-translate-y-1 transition" />
+                  <div className="w-3.5 h-8 rounded-t-xs bg-amber-400 border border-amber-700/30 shadow-xs group-hover:-translate-y-1 transition" />
+                  <div className="w-3.5 h-7 rounded-t-xs bg-sky-500 border border-sky-700/30 shadow-xs group-hover:-translate-y-1 transition" />
+                  <span className="ml-1.5 mb-0.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-[9.5px] font-extrabold text-amber-950 group-hover:text-indigo-700 shadow-xs">
+                    Đề ({exams.length})
+                  </span>
+                </div>
+                <div className="w-full h-3 rounded-sm bg-gradient-to-b from-[#d99b66] to-[#9c6334] border-b-2 border-[#6e4429] shadow-md flex items-center justify-center">
+                  <span className="text-[8px] font-black text-amber-100/90 tracking-wide uppercase">
+                    Kệ Đề Thi Chung
+                  </span>
+                </div>
+                <div className="w-[82%] flex justify-between px-2">
+                  <div className="w-2.5 h-2.5 bg-[#7c4a2d] rounded-b-sm" />
+                  <div className="w-2.5 h-2.5 bg-[#7c4a2d] rounded-b-sm" />
+                </div>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Personal Retro Cassette Player inside the room */}
-            <CassetteDeckGraphic
-              playing={cassettePlaying}
-              trackTitle={currentTrack?.title}
-              onClick={() => setCassetteOpen(true)}
-            />
+          {/* Right Wall: Realistic Wooden-Framed Chalkboard (Fixed Larger Size) */}
+          <div className="relative w-[360px] shrink-0 mt-1">
+            <div className="rounded-xl border-[6px] border-[#9c6334] bg-[#1e3a2f] text-white p-3.5 shadow-[0_12px_24px_rgba(15,23,42,0.3)] flex flex-col justify-between h-[160px] relative">
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex gap-1 bg-black/25 p-0.5 rounded-lg whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => setBoardScreen("todos")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap ${
+                      boardScreen === "todos"
+                        ? "bg-emerald-500 text-slate-950"
+                        : "text-emerald-100/80 hover:text-white"
+                    }`}
+                  >
+                    ✅ Việc ({todos.filter((t) => !t.done).length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoardScreen("hours")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap ${
+                      boardScreen === "hours"
+                        ? "bg-emerald-500 text-slate-950"
+                        : "text-emerald-100/80 hover:text-white"
+                    }`}
+                  >
+                    ⏱️ Giờ học
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoardScreen("time")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap ${
+                      boardScreen === "time"
+                        ? "bg-emerald-500 text-slate-950"
+                        : "text-emerald-100/80 hover:text-white"
+                    }`}
+                  >
+                    🕒 Giờ
+                  </button>
+                </div>
 
-            <button
-              type="button"
-              onClick={() => setShelfOpen(true)}
-              className="group inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-100 to-orange-100 border-2 border-amber-300/90 hover:border-indigo-400 shadow-sm hover:shadow-md transition cursor-pointer"
-            >
-              <div className="flex items-end gap-0.5">
-                <span className="w-2 h-5 rounded-xs bg-indigo-500 inline-block" />
-                <span className="w-2 h-6 rounded-xs bg-pink-500 inline-block" />
-                <span className="w-2 h-4 rounded-xs bg-emerald-500 inline-block" />
+                <button
+                  type="button"
+                  onClick={() => setTodoModalOpen(true)}
+                  className="text-[11px] font-extrabold text-amber-200 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Chi tiết
+                </button>
               </div>
-              <div className="text-left">
-                <div className="text-xs font-extrabold text-amber-950 group-hover:text-indigo-700">
-                  Kệ Đề Thi Chung 📚
+
+              {boardScreen === "todos" && (
+                <div className="flex-1 mt-2 space-y-1.5 bg-black/20 rounded-xl p-2.5 overflow-y-auto flex flex-col justify-center">
+                  {todos.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setTodoModalOpen(true)}
+                      className="w-full py-2 rounded-lg text-xs font-bold text-emerald-100/85 hover:text-amber-200 cursor-pointer"
+                    >
+                      + Ghi công việc lên bảng...
+                    </button>
+                  ) : (
+                    todos.slice(0, 3).map((td) => (
+                      <button
+                        key={td.id}
+                        type="button"
+                        onClick={() => void onToggleTodo?.(td.id)}
+                        className="w-full flex items-center gap-2 text-left text-xs font-bold text-emerald-50 hover:text-amber-200 cursor-pointer truncate"
+                      >
+                        {td.done ? (
+                          <CheckSquare className="w-4 h-4 text-emerald-300 shrink-0" />
+                        ) : (
+                          <Square className="w-4 h-4 text-emerald-200/70 shrink-0" />
+                        )}
+                        <span className={td.done ? "line-through opacity-55 truncate" : "truncate"}>
+                          {td.text}
+                        </span>
+                      </button>
+                    ))
+                  )}
                 </div>
-                <div className="text-[10px] font-bold text-amber-700">
-                  Mở đề hoặc đặt lên bàn
+              )}
+
+              {boardScreen === "hours" && (
+                <div className="flex-1 mt-2 grid grid-cols-2 gap-2.5 text-center items-center">
+                  <div className="h-full rounded-xl bg-black/25 p-2.5 flex flex-col justify-center">
+                    <div className="text-[11px] font-bold text-emerald-200">Của bạn</div>
+                    <div className="text-base font-extrabold text-white mt-0.5">
+                      {formatMinutesLabel(myTotalMinutes)}
+                    </div>
+                  </div>
+                  <div className="h-full rounded-xl bg-black/25 p-2.5 flex flex-col justify-center">
+                    <div className="text-[11px] font-bold text-amber-200">Cả phòng</div>
+                    <div className="text-base font-extrabold text-white mt-0.5">
+                      {formatMinutesLabel(roomTotalMinutes)}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </button>
+              )}
+
+              {boardScreen === "time" && (
+                <div className="flex-1 mt-2 flex items-center justify-between px-4 py-2 rounded-xl bg-black/25">
+                  <div>
+                    <div className="text-[10px] font-bold text-emerald-200">
+                      Thời gian hiện tại
+                    </div>
+                    <div className="font-mono text-2xl font-black tracking-wider text-amber-200">
+                      {clockText}
+                    </div>
+                  </div>
+                  <div className="text-xs font-bold text-emerald-100 text-right">
+                    {new Date().toLocaleDateString("vi-VN")}
+                  </div>
+                </div>
+              )}
+            </div>
+            {/* Wooden chalk ledge at bottom of board */}
+            <div className="mx-3 h-2.5 rounded-b-md bg-[#7c4a2d] shadow-sm flex items-center justify-end px-4 gap-2">
+              <span className="w-4 h-1 rounded-full bg-white/90 inline-block -mt-1" />
+              <span className="w-3 h-1 rounded-full bg-amber-200/90 inline-block -mt-1" />
+            </div>
           </div>
         </div>
 
@@ -1091,7 +1269,7 @@ export function VirtualStudyRoom({
             return (
               <div key={table.id} className="flex flex-col items-center">
                 {/* Top Chairs (behind desk) */}
-                <div className="flex items-end justify-around w-full px-6 -mb-2 relative z-10 min-h-[68px]">
+                <div className="flex items-end justify-around w-full px-6 -mb-2 relative z-10 min-h-[56px]">
                   {renderChair(tLeft, "top")}
                   {renderChair(tRight, "top")}
                 </div>
@@ -1121,7 +1299,7 @@ export function VirtualStudyRoom({
                 </div>
 
                 {/* Bottom Chairs (tucked closely in front of desk) */}
-                <div className="flex items-start justify-around w-full px-6 -mt-3 relative z-30 min-h-[68px]">
+                <div className="flex items-start justify-around w-full px-6 -mt-3 relative z-30 min-h-[56px]">
                   {renderChair(bLeft, "bottom")}
                   {renderChair(bRight, "bottom")}
                 </div>
@@ -1131,9 +1309,161 @@ export function VirtualStudyRoom({
         </div>
       </div>
 
+      {/* Full Task & Multi-Screen Dashboard Modal */}
+      {todoModalOpen &&
+        mounted &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+            onClick={() => setTodoModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-lg rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-pop-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-5 bg-gradient-to-r from-indigo-50 via-sky-50 to-emerald-50 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <CheckSquare className="w-5 h-5 text-indigo-600" />
+                    Bảng Công Việc & Thống Kê Phòng
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Theo dõi thời gian, tổng giờ học và check công việc chung của phòng
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTodoModalOpen(false)}
+                  className="p-2 rounded-xl hover:bg-white text-slate-500 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {/* 3 Live Info Cards */}
+                <div className="grid grid-cols-3 gap-2.5 text-center">
+                  <div className="rounded-2xl bg-slate-900 text-white p-3">
+                    <div className="text-[10px] font-bold text-slate-400 flex items-center justify-center gap-1">
+                      <Clock className="w-3 h-3" /> Hiện tại
+                    </div>
+                    <div className="font-mono text-sm font-black mt-1">
+                      {clockText}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-indigo-50 border border-indigo-100 p-3">
+                    <div className="text-[10px] font-bold text-indigo-600">
+                      Giờ của bạn
+                    </div>
+                    <div className="text-sm font-extrabold text-indigo-900 mt-1">
+                      {formatMinutesLabel(myTotalMinutes)}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-3">
+                    <div className="text-[10px] font-bold text-emerald-600">
+                      Tổng giờ phòng
+                    </div>
+                    <div className="text-sm font-extrabold text-emerald-900 mt-1">
+                      {formatMinutesLabel(roomTotalMinutes)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Add Todo Form */}
+                {onAddTodo && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!todoDraft.trim()) return;
+                      const txt = todoDraft;
+                      setTodoDraft("");
+                      await onAddTodo(txt);
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={todoDraft}
+                      onChange={(e) => setTodoDraft(e.target.value)}
+                      placeholder="Thêm công việc cần hoàn thành (VD: Xong 20 câu Toán)..."
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Thêm
+                    </button>
+                  </form>
+                )}
+
+                {/* Todo List */}
+                <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                  {todos.length === 0 ? (
+                    <p className="text-xs text-slate-400 text-center py-6">
+                      Chưa có công việc nào trong phòng. Hãy thêm mục tiêu đầu tiên!
+                    </p>
+                  ) : (
+                    todos.map((td) => (
+                      <div
+                        key={td.id}
+                        className={`flex items-center justify-between gap-2 p-3 rounded-2xl border ${
+                          td.done
+                            ? "bg-emerald-50/60 border-emerald-200"
+                            : "bg-slate-50 border-slate-200"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void onToggleTodo?.(td.id)}
+                          className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                        >
+                          {td.done ? (
+                            <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <div
+                              className={`text-xs font-extrabold truncate ${
+                                td.done
+                                  ? "line-through text-slate-400"
+                                  : "text-slate-800"
+                              }`}
+                            >
+                              {td.text}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Thêm bởi {td.createdByName}
+                            </div>
+                          </div>
+                        </button>
+
+                        {onDeleteTodo && (
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteTodo(td.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Personal Cassette Modal */}
       <PersonalCassetteModal
         userId={currentUserId}
+        savedTracks={savedCassetteTracks}
+        onSaveTracks={onSaveCassetteTracks}
         open={cassetteOpen}
         onClose={() => setCassetteOpen(false)}
         playing={cassettePlaying}
