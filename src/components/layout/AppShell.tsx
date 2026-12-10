@@ -342,8 +342,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div
-          className={`mx-auto p-4 sm:p-6 lg:p-8 ${
-            sidebarCollapsed ? "max-w-[1440px] lg:pt-16" : "max-w-7xl"
+          className={`mx-auto p-4 sm:p-6 ${
+            sidebarCollapsed
+              ? "w-full max-w-none lg:px-8 lg:pt-14"
+              : "max-w-7xl lg:p-8"
           }`}
         >
           {children}

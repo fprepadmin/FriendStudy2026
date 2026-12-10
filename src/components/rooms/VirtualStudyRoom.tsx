@@ -826,8 +826,14 @@ export function VirtualStudyRoom({
             strokeWidth="3"
           />
 
-          {/* Center Window (Real-Time Sky & Weather!) */}
+          {/* Center Window (Real-Time Moving Sky, Butterflies, Falling Leaves & Real Rain!) */}
           <g transform="translate(365, 16)">
+            <defs>
+              <clipPath id="roomWindowClip">
+                <rect x="4" y="4" width="262" height="127" rx="22" />
+              </clipPath>
+            </defs>
+
             <rect
               x="0"
               y="0"
@@ -838,51 +844,138 @@ export function VirtualStudyRoom({
               stroke={effectivePhase === "night" ? "#475569" : "#ffffff"}
               strokeWidth="8"
             />
-            {effectivePhase === "night" ? (
-              <>
-                <circle cx="212" cy="38" r="15" fill="#fef08a" opacity="0.92" />
-                <circle cx="58" cy="34" r="2.2" fill="#ffffff" />
-                <circle cx="115" cy="52" r="1.8" fill="#ffffff" />
-                <circle cx="165" cy="26" r="2.5" fill="#fde047" />
-              </>
-            ) : (
-              <>
-                {effectiveWeather === "clear" && (
-                  <circle cx="214" cy="38" r="16" fill="#fde047" opacity="0.95" />
-                )}
-                <ellipse cx="80" cy="42" rx="30" ry="12" fill="#ffffff" opacity="0.9" />
-                <ellipse cx="190" cy="64" rx="26" ry="10" fill="#ffffff" opacity="0.86" />
-                <path
-                  d="M4 114 Q78 82 150 108 T266 100 L266 131 L4 131 Z"
-                  fill="#86efac"
-                  opacity="0.72"
-                />
-              </>
-            )}
 
-            {/* Animated Rain outside window when raining */}
-            {(effectiveWeather === "rain" || effectiveWeather === "storm") && (
-              <g stroke="#bae6fd" strokeWidth="2" strokeLinecap="round" opacity="0.85">
-                {[35, 65, 95, 125, 160, 195, 225, 250].map((rx, idx) => (
-                  <line
-                    key={rx}
-                    x1={rx}
-                    y1={18 + (idx % 3) * 14}
-                    x2={rx - 6}
-                    y2={36 + (idx % 3) * 14}
+            <g clipPath="url(#roomWindowClip)">
+              {effectivePhase === "night" ? (
+                <>
+                  <circle cx="212" cy="38" r="15" fill="#fef08a" opacity="0.92" />
+                  <circle cx="58" cy="34" r="2.2" fill="#ffffff" className="animate-twinkle" />
+                  <circle cx="115" cy="52" r="2" fill="#ffffff" className="animate-twinkle" style={{ animationDelay: "0.7s" }} />
+                  <circle cx="165" cy="26" r="2.5" fill="#fde047" className="animate-twinkle" style={{ animationDelay: "1.3s" }} />
+                  <circle cx="88" cy="78" r="1.8" fill="#ffffff" className="animate-twinkle" style={{ animationDelay: "0.4s" }} />
+                  {/* Night Hills Silhouette */}
+                  <path
+                    d="M4 116 Q78 86 150 112 T266 104 L266 131 L4 131 Z"
+                    fill="#1e293b"
+                    opacity="0.85"
                   />
-                ))}
-                {[50, 85, 115, 150, 180, 215, 240].map((rx, idx) => (
-                  <line
-                    key={`r2_${rx}`}
-                    x1={rx}
-                    y1={64 + (idx % 2) * 16}
-                    x2={rx - 6}
-                    y2={84 + (idx % 2) * 16}
+                  {/* Glowing Fireflies at Night */}
+                  {[
+                    { x: 44, y: 98, d: "0s" },
+                    { x: 92, y: 108, d: "-1.4s" },
+                    { x: 146, y: 92, d: "-2.8s" },
+                    { x: 188, y: 106, d: "-0.8s" },
+                    { x: 228, y: 95, d: "-3.6s" },
+                    { x: 70, y: 82, d: "-2.1s" },
+                  ].map((ff, idx) => (
+                    <g key={idx} transform={`translate(${ff.x}, ${ff.y})`}>
+                      <g className="animate-firefly" style={{ animationDelay: ff.d }}>
+                        <circle cx="0" cy="0" r="6" fill="#bef264" opacity="0.28" />
+                        <circle cx="0" cy="0" r="2.2" fill="#fde047" />
+                      </g>
+                    </g>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {effectiveWeather === "clear" && (
+                    <circle cx="214" cy="38" r="16" fill="#fde047" opacity="0.95" />
+                  )}
+
+                  {/* Drifting Clouds */}
+                  <g className="animate-cloud-slow">
+                    <ellipse cx="80" cy="40" rx="30" ry="12" fill="#ffffff" opacity="0.9" />
+                    <ellipse cx="96" cy="35" rx="18" ry="10" fill="#ffffff" opacity="0.92" />
+                  </g>
+                  <g className="animate-cloud-fast">
+                    <ellipse cx="185" cy="60" rx="26" ry="10" fill="#ffffff" opacity="0.86" />
+                    <ellipse cx="168" cy="56" rx="16" ry="8" fill="#ffffff" opacity="0.88" />
+                  </g>
+
+                  {/* Green Hills */}
+                  <path
+                    d="M4 114 Q78 82 150 108 T266 100 L266 131 L4 131 Z"
+                    fill="#86efac"
+                    opacity="0.78"
                   />
-                ))}
-              </g>
-            )}
+
+                  {/* Flying Butterflies whenever it is not raining */}
+                  {effectiveWeather !== "rain" && effectiveWeather !== "storm" && (
+                    <>
+                      <g transform="translate(52, 74)">
+                        <g className="animate-butterfly">
+                          <g className="animate-wing">
+                            <ellipse cx="-3" cy="0" rx="4.5" ry="3" fill="#f472b6" />
+                            <ellipse cx="3" cy="0" rx="4.5" ry="3" fill="#ec4899" />
+                          </g>
+                          <line x1="0" y1="-3" x2="0" y2="3" stroke="#312e81" strokeWidth="1.2" />
+                        </g>
+                      </g>
+                      <g transform="translate(142, 64)">
+                        <g className="animate-butterfly" style={{ animationDelay: "-4s" }}>
+                          <g className="animate-wing">
+                            <ellipse cx="-3" cy="0" rx="4" ry="2.6" fill="#fbbf24" />
+                            <ellipse cx="3" cy="0" rx="4" ry="2.6" fill="#f59e0b" />
+                          </g>
+                          <line x1="0" y1="-2.5" x2="0" y2="2.5" stroke="#312e81" strokeWidth="1.1" />
+                        </g>
+                      </g>
+                    </>
+                  )}
+
+                  {/* Falling Leaves when cloudy / sunset / clear */}
+                  {effectiveWeather !== "rain" && effectiveWeather !== "storm" && (
+                    <g>
+                      {[
+                        { x: 48, delay: "0s", color: "#fb923c" },
+                        { x: 118, delay: "-2.5s", color: "#f59e0b" },
+                        { x: 196, delay: "-4.8s", color: "#f472b6" },
+                        { x: 235, delay: "-1.4s", color: "#4ade80" },
+                      ].map((leaf, i) => (
+                        <g key={i} transform={`translate(${leaf.x}, 0)`}>
+                          <ellipse
+                            cx="0"
+                            cy="0"
+                            rx="4.2"
+                            ry="2.2"
+                            fill={leaf.color}
+                            className="animate-leaf"
+                            style={{ animationDelay: leaf.delay }}
+                          />
+                        </g>
+                      ))}
+                    </g>
+                  )}
+                </>
+              )}
+
+              {/* Real Falling Rain */}
+              {(effectiveWeather === "rain" || effectiveWeather === "storm") && (
+                <g stroke="#bae6fd" strokeWidth="1.8" strokeLinecap="round">
+                  {[
+                    { x: 25, d: "0s" },
+                    { x: 52, d: "-0.3s" },
+                    { x: 80, d: "-0.7s" },
+                    { x: 108, d: "-0.15s" },
+                    { x: 136, d: "-0.55s" },
+                    { x: 164, d: "-0.85s" },
+                    { x: 192, d: "-0.4s" },
+                    { x: 220, d: "-0.65s" },
+                    { x: 248, d: "-0.2s" },
+                  ].map((drop, idx) => (
+                    <line
+                      key={idx}
+                      x1={drop.x}
+                      y1="0"
+                      x2={drop.x - 5}
+                      y2="16"
+                      className="animate-rain"
+                      style={{ animationDelay: drop.d }}
+                    />
+                  ))}
+                </g>
+              )}
+            </g>
 
             <line
               x1="135"

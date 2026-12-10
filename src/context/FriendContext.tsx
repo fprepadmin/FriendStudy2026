@@ -157,6 +157,7 @@ export function FriendProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const hasInitialLoadedRef = React.useRef(false);
 
   const [users, setUsers] = useState<FriendUser[]>([]);
   const [rooms, setRooms] = useState<StudyRoom[]>([]);
@@ -223,6 +224,15 @@ export function FriendProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => {});
     }, 60 * 1000);
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        updateDoc(userRef, {
+          isOnline: true,
+          lastSeenAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+    };
+
     const handleBeforeUnload = () => {
       updateDoc(userRef, {
         isOnline: false,
@@ -231,22 +241,27 @@ export function FriendProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => {});
     };
 
+    document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
   }, [user]);
 
-  // Real-time Firestore subscriptions
+  // Real-time Firestore subscriptions (never re-trigger loading screen on tab return)
   useEffect(() => {
     if (!user || !db) return;
 
-    setDataLoading(true);
+    if (!hasInitialLoadedRef.current) {
+      setDataLoading(true);
+    }
     let loadedCount = 0;
     const markLoaded = () => {
       loadedCount += 1;
       if (loadedCount >= 7) {
+        hasInitialLoadedRef.current = true;
         setDataLoading(false);
       }
     };

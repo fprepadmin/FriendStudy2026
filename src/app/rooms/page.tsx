@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -93,11 +93,13 @@ export default function RoomsPage() {
   const [qSchStart, setQSchStart] = useState("20:00");
   const [qSchEnd, setQSchEnd] = useState("21:30");
 
-  // Focus Timer
-  const [timerRunning, setTimerRunning] = useState(false);
+  // Focus Timer (wall-clock based so background tab throttling never loses time)
+  const [timerRunning, setTimerRunning] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [savingLog, setSavingLog] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const startedAtRef = useRef<number | null>(null);
+  const savedMinutesRef = useRef<number>(0);
 
   const currentRoom: StudyRoom | undefined = useMemo(
     () =>
@@ -128,13 +130,107 @@ export default function RoomsPage() {
     return () => unsub();
   }, [currentRoom]);
 
+  // Restore or initialize wall-clock timer when entering a room
   useEffect(() => {
-    if (!timerRunning) return;
+    if (!currentRoom) {
+      startedAtRef.current = null;
+      savedMinutesRef.current = 0;
+      setElapsedSeconds(0);
+      return;
+    }
+    const key = `friendstudy_room_timer_${currentRoom.id}`;
+    try {
+      const saved = sessionStorage.getItem(key);
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          startedAt: number;
+          savedMins: number;
+        };
+        startedAtRef.current = parsed.startedAt;
+        savedMinutesRef.current = parsed.savedMins || 0;
+        setElapsedSeconds(
+          Math.max(0, Math.floor((Date.now() - parsed.startedAt) / 1000))
+        );
+      } else {
+        const now = Date.now();
+        startedAtRef.current = now;
+        savedMinutesRef.current = 0;
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ startedAt: now, savedMins: 0 })
+        );
+        setElapsedSeconds(0);
+      }
+    } catch {
+      startedAtRef.current = Date.now();
+    }
+    setTimerRunning(true);
+  }, [currentRoom?.id]);
+
+  // Tick using wall-clock difference + auto-save every 5 minutes
+  useEffect(() => {
+    if (!timerRunning || !currentRoom) return;
     const id = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+      if (startedAtRef.current) {
+        const secs = Math.max(
+          0,
+          Math.floor((Date.now() - startedAtRef.current) / 1000)
+        );
+        setElapsedSeconds(secs);
+
+        const totalMins = Math.floor(secs / 60);
+        const unsaved = totalMins - savedMinutesRef.current;
+        if (unsaved >= 5) {
+          savedMinutesRef.current += unsaved;
+          try {
+            sessionStorage.setItem(
+              `friendstudy_room_timer_${currentRoom.id}`,
+              JSON.stringify({
+                startedAt: startedAtRef.current,
+                savedMins: savedMinutesRef.current,
+              })
+            );
+          } catch {
+            // ignore
+          }
+          void recordStudySession({
+            roomId: currentRoom.id,
+            roomName: currentRoom.name,
+            subject: currentRoom.subject,
+            minutes: unsaved,
+          });
+        }
+      }
     }, 1000);
     return () => clearInterval(id);
-  }, [timerRunning]);
+  }, [timerRunning, currentRoom, recordStudySession]);
+
+  // Auto-record remaining study minutes on tab close / offline
+  useEffect(() => {
+    if (!currentRoom) return;
+    const flushRemaining = () => {
+      if (!startedAtRef.current) return;
+      const totalMins = Math.floor(
+        (Date.now() - startedAtRef.current) / 60000
+      );
+      const unsaved = totalMins - savedMinutesRef.current;
+      if (unsaved >= 1) {
+        savedMinutesRef.current += unsaved;
+        void recordStudySession({
+          roomId: currentRoom.id,
+          roomName: currentRoom.name,
+          subject: currentRoom.subject,
+          minutes: unsaved,
+        });
+      }
+    };
+    window.addEventListener("beforeunload", flushRemaining);
+    window.addEventListener("pagehide", flushRemaining);
+    return () => {
+      window.removeEventListener("beforeunload", flushRemaining);
+      window.removeEventListener("pagehide", flushRemaining);
+    };
+  }, [currentRoom, recordStudySession]);
 
   async function handleCreateRoom(e: React.FormEvent) {
     e.preventDefault();
@@ -169,13 +265,39 @@ export default function RoomsPage() {
   async function handleLeaveRoom() {
     if (!currentRoom) return;
     setTimerRunning(false);
+    // Auto-record any remaining unsaved minutes when leaving / going offline
+    const totalMins = startedAtRef.current
+      ? Math.floor((Date.now() - startedAtRef.current) / 60000)
+      : Math.floor(elapsedSeconds / 60);
+    const unsaved = totalMins - savedMinutesRef.current;
+    if (unsaved >= 1) {
+      await recordStudySession({
+        roomId: currentRoom.id,
+        roomName: currentRoom.name,
+        subject: currentRoom.subject,
+        minutes: unsaved,
+      });
+      await sendRoomMessage(
+        currentRoom.id,
+        `🎉 Đã tự động ghi nhận ${unsaved} phút học môn ${currentRoom.subject}!`,
+        "milestone"
+      );
+    }
+    try {
+      sessionStorage.removeItem(`friendstudy_room_timer_${currentRoom.id}`);
+    } catch {
+      // ignore
+    }
     await leaveRoom(currentRoom.id);
     setActiveRoomId(null);
   }
 
   async function handleSaveStudyTime() {
     if (!currentRoom) return;
-    const mins = Math.max(1, Math.round(elapsedSeconds / 60));
+    const totalMins = startedAtRef.current
+      ? Math.floor((Date.now() - startedAtRef.current) / 60000)
+      : Math.floor(elapsedSeconds / 60);
+    const unsaved = Math.max(1, totalMins - savedMinutesRef.current);
     setSavingLog(true);
     setSavedNotice(null);
     try {
@@ -183,17 +305,16 @@ export default function RoomsPage() {
         roomId: currentRoom.id,
         roomName: currentRoom.name,
         subject: currentRoom.subject,
-        minutes: mins,
+        minutes: unsaved,
       });
       await sendRoomMessage(
         currentRoom.id,
-        `🎉 Đã hoàn thành ${mins} phút học môn ${currentRoom.subject}!`,
+        `🎉 Đã hoàn thành ${unsaved} phút học môn ${currentRoom.subject}!`,
         "milestone"
       );
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
-      setElapsedSeconds(0);
-      setTimerRunning(false);
-      setSavedNotice(`+${mins} phút đã lưu!`);
+      savedMinutesRef.current += unsaved;
+      setSavedNotice(`+${unsaved} phút đã lưu!`);
       setTimeout(() => setSavedNotice(null), 3500);
     } finally {
       setSavingLog(false);
@@ -278,8 +399,11 @@ export default function RoomsPage() {
               </button>
             </div>
 
-            {/* Compact Live Focus Timer Pill */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md">
+            {/* Compact Live Focus Timer Pill (Auto-records on offline / leave) */}
+            <div
+              className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md"
+              title="Tự động ghi nhận giờ học khi bạn rời phòng hoặc offline"
+            >
               <Clock className="w-4 h-4 text-indigo-200" />
               <span className="font-mono text-sm font-black tracking-tight">
                 {formatDurationClock(elapsedSeconds)}
@@ -289,7 +413,7 @@ export default function RoomsPage() {
                 type="button"
                 onClick={() => setTimerRunning((v) => !v)}
                 className="p-1.5 rounded-xl bg-white/20 hover:bg-white/30 cursor-pointer transition"
-                title={timerRunning ? "Tạm dừng" : "Bắt đầu"}
+                title={timerRunning ? "Tạm dừng" : "Tiếp tục"}
               >
                 {timerRunning ? (
                   <Pause className="w-3.5 h-3.5" />
@@ -298,16 +422,10 @@ export default function RoomsPage() {
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => void handleSaveStudyTime()}
-                disabled={savingLog || elapsedSeconds < 10}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-extrabold cursor-pointer disabled:opacity-50 transition"
-                title="Lưu số phút học vừa rồi"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {savingLog ? "Lưu..." : "Ghi giờ"}
-              </button>
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/15 text-[10px] font-bold text-emerald-200">
+                <CheckCircle2 className="w-3 h-3" />
+                Tự ghi giờ
+              </span>
             </div>
 
             {savedNotice && (
